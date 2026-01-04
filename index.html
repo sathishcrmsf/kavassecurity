@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kavas - Salesforce Query Tool</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="container">
+    <!-- Header with Logo -->
+    <header class="header">
+      <div class="logo-container">
+        <div class="logo-shield">
+          <svg width="60" height="70" viewBox="0 0 60 70" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M30 5L50 15V35C50 50 30 65 30 65C30 65 10 50 10 35V15L30 5Z" fill="#1E3A8A" stroke="#1E40AF" stroke-width="2"/>
+            <path d="M20 30L27 37L40 24" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <h1 class="logo-text">KAVAS</h1>
+      </div>
+    </header>
+
+    <!-- Salesforce Connection Section -->
+    <section class="connection-section">
+      <div class="connection-card">
+        <div class="connection-header">
+          <h2>Salesforce Connection</h2>
+          <div id="connection-status" class="status-indicator disconnected">
+            <span class="status-dot"></span>
+            <span class="status-text">Not Connected</span>
+          </div>
+        </div>
+        <div id="org-info" class="org-info hidden">
+          <p><strong>Organization:</strong> <span id="org-name">-</span></p>
+        </div>
+        <div class="connection-buttons">
+          <button id="authorize-btn" class="btn btn-secondary" style="margin-bottom: 0.5rem;">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M10 2L12 7H17L13.5 10L15 15L10 12.5L5 15L6.5 10L3 7H8L10 2Z" fill="currentColor"/>
+            </svg>
+            Authorize Connected Apps
+          </button>
+          <button id="connect-btn" class="btn btn-primary">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M10 2L12 7H17L13.5 10L15 15L10 12.5L5 15L6.5 10L3 7H8L10 2Z" fill="currentColor"/>
+            </svg>
+            Connect to Salesforce
+          </button>
+          <button id="disconnect-btn" class="btn btn-secondary hidden">
+            Disconnect
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Query Editor Section -->
+    <section class="query-section">
+      <div class="query-card">
+        <div class="query-header">
+          <h2>SOQL Query Editor</h2>
+          <div class="query-actions">
+            <button id="execute-btn" class="btn btn-execute" disabled>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M3 2L13 8L3 14V2Z" fill="currentColor"/>
+              </svg>
+              Execute Query
+            </button>
+            <button id="clear-btn" class="btn btn-secondary">
+              Clear
+            </button>
+          </div>
+        </div>
+        <div class="query-editor-container">
+          <div class="query-method-selector">
+            <select id="query-method" class="method-select">
+              <option value="SOQL">SOQL</option>
+              <option value="REST">REST API</option>
+            </select>
+          </div>
+          <textarea 
+            id="query-editor" 
+            class="query-editor" 
+            placeholder="Enter your SOQL query here...&#10;Example: SELECT Id, Name, Email FROM Contact LIMIT 10"
+            spellcheck="false"
+          ></textarea>
+          <div class="query-footer">
+            <span class="query-hint">Press Ctrl+Enter to execute query</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Results Section -->
+    <section class="results-section">
+      <div class="results-card">
+        <div class="results-header">
+          <h2>Query Results</h2>
+          <div id="results-info" class="results-info">
+            <span id="record-count">0 records</span>
+            <span id="execution-time" class="execution-time"></span>
+          </div>
+        </div>
+        <div id="results-container" class="results-container">
+          <div class="empty-state">
+            <svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="32" cy="32" r="30" stroke="#CBD5E1" stroke-width="2"/>
+              <path d="M32 20V32L40 40" stroke="#CBD5E1" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <p>Execute a query to see results here</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Loading Overlay -->
+  <div id="loading-overlay" class="loading-overlay hidden">
+    <div class="spinner"></div>
+    <p>Connecting to Salesforce...</p>
+  </div>
+
+  <!-- Console filter - Must run before any other scripts to catch early warnings -->
+  <script>
+    // Suppress Salesforce-related console warnings immediately
+    (function() {
+      const originalWarn = console.warn;
+      const originalError = console.error;
+      const originalLog = console.log;
+      const originalInfo = console.info;
+      
+      function shouldSuppress(message) {
+        if (!message || typeof message !== 'string') return false;
+        
+        // Check for Salesforce domain references
+        const hasSalesforce = /salesforce\.com/i.test(message);
+        const hasTestSalesforce = /test\.salesforce\.com/i.test(message);
+        
+        // Other Salesforce warning patterns
+        const otherPatterns = [
+          /iframe.*sandbox.*allow-scripts.*allow-same-origin/i,
+          /PAL timed out.*Evergage/i,
+          /bundle\.eac8db148673d3d61ce7\.js/i,
+          /s\.gif/i
+        ];
+        
+        // Suppress other known Salesforce warnings
+        if (otherPatterns.some(p => p.test(message))) {
+          return true;
+        }
+        
+        return false;
+      }
+      
+      function filterConsole(originalFn) {
+        return function(...args) {
+          const message = args.map(arg => 
+            typeof arg === 'string' ? arg : 
+            typeof arg === 'object' ? JSON.stringify(arg) : 
+            String(arg)
+          ).join(' ');
+          
+          if (!shouldSuppress(message)) {
+            originalFn.apply(console, args);
+          }
+        };
+      }
+      
+      console.warn = filterConsole(originalWarn);
+      console.error = filterConsole(originalError);
+      console.log = filterConsole(originalLog);
+      console.info = filterConsole(originalInfo);
+    })();
+  </script>
+  <script src="app.js"></script>
+</body>
+</html>
