@@ -21,7 +21,331 @@
       </div>
     </header>
 
-    <!-- Salesforce Connection Section -->
+    <!-- Tab Navigation -->
+    <div class="tabs-container">
+      <div class="tabs-nav">
+        <button class="tab-btn active" data-tab="backups" id="tab-backups">
+          💾 Backups
+        </button>
+        <button class="tab-btn" data-tab="rules" id="tab-rules">
+          📋 Rules
+        </button>
+        <button class="tab-btn" data-tab="configuration" id="tab-configuration">
+          ⚙️ Configuration
+        </button>
+      </div>
+    </div>
+
+    <!-- Backups Tab Content -->
+    <div class="tab-content active" id="tab-content-backups">
+      <!-- Data Backups Section -->
+      <section class="backups-section">
+        <div class="backups-card">
+          <div class="backups-header">
+            <h2>💾 Data Backups</h2>
+            <div style="display: flex; align-items: center; gap: 1rem;">
+              <span id="backups-count" style="font-size: 0.875rem; color: var(--text-secondary);">0 backups</span>
+            </div>
+          </div>
+          <div id="backups-content" class="backups-content">
+            <!-- Backup Status Indicator -->
+            <div id="backup-status" style="
+              padding: 1rem;
+              background: var(--surface);
+              border: 1px solid var(--border);
+              border-radius: 8px;
+              margin-bottom: 1rem;
+            ">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+                <div style="display: flex; align-items: center; gap: 0.5rem;">
+                  <span id="backup-status-icon" style="font-size: 1.25rem;">⏳</span>
+                  <h3 style="margin: 0; font-size: 0.95rem; font-weight: 600; color: var(--text-primary);">
+                    Automatic Backup Status
+                  </h3>
+                </div>
+              </div>
+              <div style="display: flex; gap: 0.75rem; align-items: center; margin-bottom: 0.75rem; padding: 0.75rem; background: var(--background); border-radius: 8px; border: 1px solid var(--border);">
+                <label style="font-size: 0.875rem; font-weight: 500; color: var(--text-primary); white-space: nowrap;">
+                  Create Backup For Date:
+                </label>
+                <input 
+                  type="date" 
+                  id="backup-date-selector" 
+                  class="form-input" 
+                  style="font-size: 0.875rem; padding: 0.5rem; max-width: 150px;"
+                />
+                <button id="trigger-backup-btn" class="btn btn-primary" style="font-size: 0.875rem; padding: 0.5rem 1rem; white-space: nowrap;">
+                  💾 Create Backup
+                </button>
+                <button id="trigger-backup-today-btn" class="btn btn-secondary" style="font-size: 0.875rem; padding: 0.5rem 1rem; white-space: nowrap;">
+                  📅 Today
+                </button>
+              </div>
+              <div id="backup-status-content" style="font-size: 0.875rem; color: var(--text-secondary);">
+                <p style="margin: 0.5rem 0;">Loading status...</p>
+              </div>
+            </div>
+            
+            <div style="margin-bottom: 1rem;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                <p style="margin: 0; color: var(--text-secondary); font-size: 0.875rem;">
+                  Daily backups of Setup Audit Trail data
+                </p>
+                <button id="refresh-backups-btn" class="btn btn-secondary" style="font-size: 0.875rem;">
+                  🔄 Refresh
+                </button>
+              </div>
+              <!-- Date Filter Controls -->
+              <div class="backups-filter" style="
+                display: flex;
+                gap: 0.75rem;
+                align-items: center;
+                flex-wrap: wrap;
+                padding: 1rem;
+                background: var(--background);
+                border-radius: 8px;
+                border: 1px solid var(--border);
+              ">
+                <label style="font-size: 0.875rem; font-weight: 500; color: var(--text-primary);">
+                  Filter by Date:
+                </label>
+                <input 
+                  type="date" 
+                  id="backup-filter-from" 
+                  class="form-input" 
+                  style="font-size: 0.875rem; padding: 0.5rem; max-width: 150px;"
+                  placeholder="From Date"
+                />
+                <span style="color: var(--text-secondary);">to</span>
+                <input 
+                  type="date" 
+                  id="backup-filter-to" 
+                  class="form-input" 
+                  style="font-size: 0.875rem; padding: 0.5rem; max-width: 150px;"
+                  placeholder="To Date"
+                />
+                <button id="backup-filter-apply" class="btn btn-primary" style="font-size: 0.875rem; padding: 0.5rem 1rem;">
+                  Apply Filter
+                </button>
+                <button id="backup-filter-clear" class="btn btn-secondary" style="font-size: 0.875rem; padding: 0.5rem 1rem;">
+                  Clear
+                </button>
+              </div>
+            </div>
+            <div id="backups-list" class="backups-list">
+              <div class="empty-state" style="padding: 2rem;">
+                <p>Loading backups...</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Rules Tab Content -->
+    <div class="tab-content" id="tab-content-rules">
+      <section class="rules-section">
+        <div class="rules-card">
+          <div class="rules-header">
+            <h2>📋 Backup Rules</h2>
+            <p style="margin: 0.5rem 0 1.5rem 0; color: var(--text-secondary); font-size: 0.875rem;">
+              Configure rules for automatic backups and data management
+            </p>
+          </div>
+          <div id="rules-content" class="rules-content">
+            <!-- Rule 1: Permission Set Assignment Check -->
+            <div class="rule-item" style="
+              padding: 1.5rem;
+              background: var(--background);
+              border: 1px solid var(--border);
+              border-radius: 8px;
+              margin-bottom: 1.5rem;
+            ">
+              <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 1rem;">
+                <div style="flex: 1;">
+                  <h3 style="margin: 0 0 0.5rem 0; font-size: 1.125rem; font-weight: 600; color: var(--text-primary);">
+                    🔐 Rule 1: Permission Set Assignment Monitor
+                  </h3>
+                  <p style="margin: 0; font-size: 0.875rem; color: var(--text-secondary);">
+                    Monitor and alert when users are assigned permission sets
+                  </p>
+                </div>
+                <label class="toggle-switch" style="margin-left: 1rem;">
+                  <input type="checkbox" id="rule1-enabled" checked>
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+              
+              <div id="rule1-status" style="
+                padding: 1rem;
+                background: var(--surface);
+                border-radius: 6px;
+                margin-bottom: 1rem;
+                border-left: 4px solid var(--text-secondary);
+              ">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                  <div>
+                    <strong style="color: var(--text-primary);">Status:</strong>
+                    <span id="rule1-status-text" style="margin-left: 0.5rem; color: var(--text-secondary);">Not checked</span>
+                  </div>
+                  <button id="rule1-check-btn" class="btn btn-primary" style="font-size: 0.875rem; padding: 0.5rem 1rem;">
+                    🔍 Check Now
+                  </button>
+                </div>
+              </div>
+
+              <div id="rule1-results" style="display: none;">
+                <div style="margin-top: 1rem;">
+                  <h4 style="margin: 0 0 0.75rem 0; font-size: 1rem; font-weight: 600; color: var(--text-primary);">
+                    Recent Permission Set Assignments
+                  </h4>
+                  <div id="rule1-results-content" style="
+                    max-height: 400px;
+                    overflow-y: auto;
+                    border: 1px solid var(--border);
+                    border-radius: 6px;
+                    background: var(--surface);
+                  ">
+                    <!-- Results will be populated here -->
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Rule 2: User Profile Change Check -->
+            <div class="rule-item" style="
+              padding: 1.5rem;
+              background: var(--background);
+              border: 1px solid var(--border);
+              border-radius: 8px;
+              margin-bottom: 1.5rem;
+            ">
+              <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 1rem;">
+                <div style="flex: 1;">
+                  <h3 style="margin: 0 0 0.5rem 0; font-size: 1.125rem; font-weight: 600; color: var(--text-primary);">
+                    👤 Rule 2: User Profile Change Monitor
+                  </h3>
+                  <p style="margin: 0; font-size: 0.875rem; color: var(--text-secondary);">
+                    Monitor and alert when any user's profile has been changed
+                  </p>
+                </div>
+                <label class="toggle-switch" style="margin-left: 1rem;">
+                  <input type="checkbox" id="rule2-enabled" checked>
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+              
+              <div id="rule2-status" style="
+                padding: 1rem;
+                background: var(--surface);
+                border-radius: 6px;
+                margin-bottom: 1rem;
+                border-left: 4px solid var(--text-secondary);
+              ">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                  <div>
+                    <strong style="color: var(--text-primary);">Status:</strong>
+                    <span id="rule2-status-text" style="margin-left: 0.5rem; color: var(--text-secondary);">Not checked</span>
+                  </div>
+                  <button id="rule2-check-btn" class="btn btn-primary" style="font-size: 0.875rem; padding: 0.5rem 1rem;">
+                    🔍 Check Now
+                  </button>
+                </div>
+              </div>
+
+              <div id="rule2-results" style="display: none;">
+                <div style="margin-top: 1rem;">
+                  <h4 style="margin: 0 0 0.75rem 0; font-size: 1rem; font-weight: 600; color: var(--text-primary);">
+                    Recent Profile Changes
+                  </h4>
+                  <div id="rule2-results-content" style="
+                    max-height: 400px;
+                    overflow-y: auto;
+                    border: 1px solid var(--border);
+                    border-radius: 6px;
+                    background: var(--surface);
+                  ">
+                    <!-- Results will be populated here -->
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Configuration Tab Content -->
+    <div class="tab-content" id="tab-content-configuration">
+        <section class="config-section">
+        <div class="config-card">
+          <div class="config-header">
+            <h2>⚙️ Configuration</h2>
+          </div>
+          <div id="config-content" class="config-content">
+          <form id="config-form" class="config-form">
+            <div class="form-group">
+              <label for="config-client-id">Client ID (Consumer Key)</label>
+              <input 
+                type="text" 
+                id="config-client-id" 
+                name="clientId"
+                class="form-input"
+                placeholder="3MVG9..."
+                autocomplete="off"
+              />
+              <small class="form-help">From your Connected App's Consumer Key</small>
+            </div>
+
+            <div class="form-group">
+              <label for="config-client-secret">Client Secret (Consumer Secret)</label>
+              <input 
+                type="password" 
+                id="config-client-secret" 
+                name="clientSecret"
+                class="form-input"
+                placeholder="Your Connected App Secret"
+                autocomplete="off"
+              />
+              <small class="form-help">Keep this secure - stored in browser only</small>
+            </div>
+
+            <div class="form-group">
+              <label for="config-login-url">Login URL</label>
+              <input 
+                type="text" 
+                id="config-login-url" 
+                name="loginUrl"
+                class="form-input"
+                placeholder="https://login.salesforce.com or https://test.salesforce.com"
+                autocomplete="off"
+              />
+              <small class="form-help">Production: https://login.salesforce.com | Sandbox: https://test.salesforce.com</small>
+            </div>
+
+            <div class="form-group">
+              <label for="config-username">Username (Optional - for JWT Bearer Flow)</label>
+              <input 
+                type="text" 
+                id="config-username" 
+                name="username"
+                class="form-input"
+                placeholder="user@example.com"
+                autocomplete="off"
+              />
+              <small class="form-help">Only needed if using JWT Bearer Flow (not used in Authorization Code Flow)</small>
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Save Configuration</button>
+              <button type="button" id="config-reset-btn" class="btn btn-secondary">Reset to Defaults</button>
+            </div>
+          </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- Salesforce Connection Section -->
     <section class="connection-section">
       <div class="connection-card">
         <div class="connection-header">
@@ -50,12 +374,38 @@
           <button id="disconnect-btn" class="btn btn-secondary hidden">
             Disconnect
           </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Query History Section -->
+    <section class="history-section">
+      <div class="history-card">
+        <div class="history-header" id="history-toggle">
+          <h2>📜 Query History</h2>
+          <div style="display: flex; align-items: center; gap: 1rem;">
+            <span id="history-count" style="font-size: 0.875rem; color: var(--text-secondary);">0 queries</span>
+            <span class="config-toggle-icon" id="history-toggle-icon">▼</span>
+          </div>
+        </div>
+        <div id="history-content" class="history-content hidden">
+          <div id="history-list" class="history-list">
+            <div class="empty-state" style="padding: 2rem;">
+              <p>No query history yet. Execute queries to see them here.</p>
+            </div>
+          </div>
+          <div class="history-actions" style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border);">
+            <button id="clear-history-btn" class="btn btn-secondary" style="font-size: 0.875rem;">
+              Clear History
+            </button>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- Query Editor Section -->
-    <section class="query-section">
+
+      <!-- Query Editor Section -->
+      <section class="query-section">
       <div class="query-card">
         <div class="query-header">
           <h2>SOQL Query Editor</h2>
@@ -91,8 +441,8 @@
       </div>
     </section>
 
-    <!-- Results Section -->
-    <section class="results-section">
+        <!-- Results Section -->
+      <section class="results-section">
       <div class="results-card">
         <div class="results-header">
           <h2>Query Results</h2>
@@ -109,9 +459,10 @@
             </svg>
             <p>Execute a query to see results here</p>
           </div>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
   </div>
 
   <!-- Loading Overlay -->
@@ -173,5 +524,31 @@
     })();
   </script>
   <script src="app.js"></script>
+
+  <!-- Backup View Modal -->
+  <div id="backup-view-modal" class="modal" style="display: none;">
+    <div class="modal-content" style="max-width: 95vw; max-height: 90vh; width: 1200px;">
+      <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; padding-bottom: 1rem; border-bottom: 2px solid var(--border);">
+        <h2 style="margin: 0; font-size: 1.25rem; font-weight: 600; color: var(--text-primary);">
+          📊 Backup Data: <span id="backup-view-date"></span>
+        </h2>
+        <button id="backup-view-close" class="btn btn-secondary" style="padding: 0.5rem 1rem; font-size: 0.875rem;">
+          ✕ Close
+        </button>
+      </div>
+      <div id="backup-view-content" style="overflow: auto; max-height: calc(90vh - 120px);">
+        <div style="text-align: center; padding: 2rem;">
+          <p>Loading backup data...</p>
+        </div>
+      </div>
+      <div id="backup-view-pagination" style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
+        <div id="backup-view-info" style="font-size: 0.875rem; color: var(--text-secondary);"></div>
+        <div style="display: flex; gap: 0.5rem;">
+          <button id="backup-view-prev" class="btn btn-secondary" style="font-size: 0.875rem; padding: 0.5rem 1rem;" disabled>← Previous</button>
+          <button id="backup-view-next" class="btn btn-secondary" style="font-size: 0.875rem; padding: 0.5rem 1rem;" disabled>Next →</button>
+        </div>
+      </div>
+    </div>
+  </div>
 </body>
 </html>

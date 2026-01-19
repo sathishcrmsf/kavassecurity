@@ -1,0 +1,12 @@
+Id,Action,Section,Display,CreatedById,CreatedBy.Name,DelegateUser,CreatedDate,OrgId
+0Ymbm00001bcBUVCA2,PermSetAssign,Manage Users,Permission set ConnectedApp_Kavas: assigned to user TestUser (UserID: [005bm00000KcTlS]),005bm00000KbWGjAAN,Sathish Kumar Ravi,,2026-01-19T04:06:19.000+0000,
+0Ymbm00001bbkRDCAY,PermSetUnassign,Manage Users,Permission set View Account Data: unassigned from user TestUser (UserID: [005bm00000KcTlS]),005bm00000KbWGjAAN,Sathish Kumar Ravi,,2026-01-19T03:45:30.000+0000,
+0Ymbm00001bbkRECAY,PermSetUnassign,Manage Users,Permission set Commerce Admin: unassigned from user TestUser (UserID: [005bm00000KcTlS]),005bm00000KbWGjAAN,Sathish Kumar Ravi,,2026-01-19T03:45:30.000+0000,
+0Ymbm00001bbkRFCAY,PermSetUnassign,Manage Users,Permission set ConnectedApp_Kavas: unassigned from user TestUser (UserID: [005bm00000KcTlS]),005bm00000KbWGjAAN,Sathish Kumar Ravi,,2026-01-19T03:45:30.000+0000,
+0Ymbm00001bbkRGCAY,PermSetLicenseUnassign,Manage Users,Permission set license Commerce Admin Permission Set License Seat removed from user TestUser (UserID: [005bm00000KcTlS]),005bm00000KbWGjAAN,Sathish Kumar Ravi,,2026-01-19T03:45:30.000+0000,
+0Ymbm00001bbkRHCAY,changedroleforuser,Manage Users,Changed role for user TestUser from System Administrator to Western Sales Team,005bm00000KbWGjAAN,Sathish Kumar Ravi,,2026-01-19T03:45:30.000+0000,
+0Ymbm00001bbkRICAY,changedprofileforuserstdtocust,Manage Users,Changed profile for user TestUser from Partner App Subscription User to VMO User,005bm00000KbWGjAAN,Sathish Kumar Ravi,,2026-01-19T03:45:30.000+0000,
+0Ymbm00001bbgnLCAQ,profileClonedStandard,Manage Users,Created profile VMO User: Cloned from profile System Administrator,005bm00000KbWGjAAN,Sathish Kumar Ravi,,2026-01-19T03:44:48.000+0000,
+0Ymbm00001bc07lCAA,PermSetCreateNoLicense,Manage Users,Created permission set Encrypted Data Access: with no license,005bm00000KbWGjAAN,Sathish Kumar Ravi,,2026-01-19T03:42:28.000+0000,
+0Ymbm00001bbwonCAA,PermSetAssign,Manage Users,Permission set ConnectedApp_Kavas: assigned to user TestUser (UserID: [005bm00000KcTlS]),005bm00000KbWGjAAN,Sathish Kumar Ravi,,2026-01-19T03:20:03.000+0000,
+0Ymbm00001bbSluCAE,value_MAX_STREAMING_TOPICS_PROV,,Max number of streaming topics,005bm00000KbWINAA3,,,2026-01-19T00:55:44.000+0000,

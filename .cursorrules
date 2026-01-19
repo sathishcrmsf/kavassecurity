@@ -1,0 +1,131 @@
+# Kavas 4.0 - Code Protection Rules
+
+## ⚠️ CRITICAL: Preserve Working Functionality
+
+The Salesforce connection using **Authorization Code Flow** is currently working correctly. Any modifications must be made with extreme caution.
+
+## 🚫 DO NOT OVERWRITE
+
+### Protected Core Functionality
+
+1. **Authorization Code Flow Implementation**
+   - DO NOT modify the OAuth callback flow in `server.js` (`/api/salesforce/callback`)
+   - DO NOT change the token exchange logic (lines 253-422 in server.js)
+   - DO NOT modify the `handleAuthorize()` function in `app.js` without explicit user request
+   - DO NOT alter the `handleConnect()` function's token refresh logic (lines 134-235 in app.js)
+
+2. **Token Management**
+   - DO NOT remove localStorage token storage (app.js lines 52-58, 175-180, 201-206)
+   - DO NOT modify the token refresh endpoint (`/api/salesforce/refresh`) without user approval
+   - DO NOT change how refresh tokens are stored or used
+
+3. **Connection State Management**
+   - DO NOT modify `updateConnectionUI()` function without understanding the full impact
+   - DO NOT remove the message listener for OAuth success (app.js lines 44-65)
+   - DO NOT change the connection status indicators
+
+4. **Error Handling**
+   - DO NOT remove or simplify error handling for OAuth failures
+   - DO NOT remove helpful error messages that guide users through setup
+   - Preserve the troubleshooting information in callback error pages
+
+## ✅ SAFE TO MODIFY (with caution)
+
+1. **UI/UX Improvements**
+   - Styling changes (styles.css)
+   - UI layout adjustments (index.html)
+   - Adding new UI elements (buttons, sections, etc.)
+
+2. **Query Functionality**
+   - Query execution logic (if not breaking existing functionality)
+   - Results display formatting
+   - Query validation
+
+3. **Non-Critical Features**
+   - Adding new utility functions
+   - Logging improvements (but preserve console filter)
+   - Documentation
+
+## 📋 MODIFICATION PROTOCOL
+
+Before making ANY changes to core connection/auth code:
+
+1. **ASK FIRST**: Always confirm with user before modifying:
+   - OAuth callback handlers
+   - Token management
+   - Connection state logic
+   - Authentication flow
+
+2. **PRESERVE WORKING CODE**: 
+   - If unsure, prefer adding new code rather than modifying existing
+   - Use feature flags or configuration if possible
+   - Comment out old code only if user explicitly requests removal
+
+3. **TEST CHANGES**: 
+   - Explain what will change and why
+   - Suggest testing steps
+   - Provide rollback instructions if needed
+
+## 🔍 CODE STRUCTURE AWARENESS
+
+### Key Files and Their Purpose:
+
+- **server.js**: OAuth callback, token refresh, query execution endpoints
+  - `/api/salesforce/callback` - CRITICAL: Handles OAuth return
+  - `/api/salesforce/refresh` - CRITICAL: Refreshes expired tokens
+  - `/api/salesforce/query` - Executes SOQL queries
+  - `/api/config` - Provides public config to frontend
+
+- **app.js**: Frontend connection management and UI
+  - `handleAuthorize()` - Opens OAuth popup
+  - `handleConnect()` - Connects using stored tokens with auto-refresh
+  - `refreshAccessToken()` - Calls refresh endpoint
+  - Connection state management and localStorage
+
+- **index.html**: UI structure and console filter for Salesforce warnings
+
+## 🎯 WHEN USER REQUESTS CHANGES
+
+1. **Read the specific code section** that needs modification
+2. **Identify dependencies** - what other code relies on this?
+3. **Propose the change** - explain what will change
+4. **Get confirmation** before making changes to core auth/connection code
+5. **Make minimal changes** - only what's requested, nothing more
+6. **Preserve backward compatibility** when possible
+
+## ⚡ QUICK REFERENCE - Critical Functions
+
+### DO NOT MODIFY without explicit user request:
+- `server.js`: `/api/salesforce/callback` handler (lines 207-423)
+- `server.js`: `/api/salesforce/refresh` handler (lines 426-521)
+- `app.js`: `handleAuthorize()` (lines 91-130)
+- `app.js`: `handleConnect()` (lines 134-235)
+- `app.js`: `refreshAccessToken()` (lines 237-258)
+- `app.js`: OAuth message listener (lines 44-65)
+- `app.js`: localStorage token storage (multiple locations)
+
+### Can modify with care:
+- `app.js`: Query execution and results display
+- `index.html`: UI structure (but preserve OAuth popup window logic)
+- `styles.css`: All styling
+- New features and utilities
+
+## 🛡️ PROTECTION PRINCIPLES
+
+1. **"If it works, don't break it"** - The connection is working, protect it
+2. **Ask before modifying core auth** - Always confirm with user
+3. **Preserve localStorage logic** - It's critical for persistence
+4. **Maintain error handling** - Don't simplify helpful error messages
+5. **Keep OAuth flow intact** - The Authorization Code Flow is the chosen method
+
+## 📝 NOTES
+
+- The app uses **Authorization Code Flow**, not JWT Bearer flow (JWT code exists but is not the primary method)
+- Tokens are stored in localStorage for persistence
+- Token refresh is automatic when tokens expire
+- OAuth popup window communication via `postMessage` is critical
+- Console filter suppresses Salesforce domain warnings (keep this)
+
+---
+**Last Updated**: When connection was working correctly with Authorization Code Flow
+**Rule Priority**: HIGH - These rules prevent breaking working functionality

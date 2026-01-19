@@ -21,6 +21,32 @@ const PRIVATE_KEY_PATH = process.env.PRIVATE_KEY_PATH || "./server.key";
 const PORT = process.env.PORT || 3000;
 const REDIRECT_URI = process.env.REDIRECT_URI || `http://localhost:${PORT}/api/salesforce/callback`; // Callback URL for authorization
 
+// In-memory configuration store (can be extended to use a database in production)
+// UI configuration overrides environment variables when provided
+let serverConfig = {
+  clientId: process.env.SF_CLIENT_ID || "",
+  clientSecret: process.env.SF_CLIENT_SECRET || "",
+  loginUrl: process.env.SF_LOGIN_URL || "https://kavas-dev-ed.trailblaze.lightning.force.com",
+  username: process.env.SF_USERNAME || ""
+};
+
+// Helper function to get current config values (UI config takes precedence over env)
+function getClientId() {
+  return serverConfig.clientId || CLIENT_ID;
+}
+
+function getClientSecret() {
+  return serverConfig.clientSecret || CLIENT_SECRET;
+}
+
+function getLoginUrl() {
+  return serverConfig.loginUrl || SF_LOGIN_URL;
+}
+
+function getUsername() {
+  return serverConfig.username || USERNAME;
+}
+
 const app = express();
 
 // Middleware
@@ -45,9 +71,9 @@ app.post('/api/salesforce/connect', async (req, res) => {
 
     // Create JWT payload
     const payload = {
-      iss: CLIENT_ID,
-      sub: USERNAME,
-      aud: SF_LOGIN_URL,
+      iss: getClientId(),
+      sub: getUsername(),
+      aud: getLoginUrl(),
       exp: Math.floor(Date.now() / 1000) + 300 // 5 minutes
     };
 
@@ -60,7 +86,7 @@ app.post('/api/salesforce/connect', async (req, res) => {
     params.append('assertion', token);
 
     const tokenResponse = await axios.post(
-      `${SF_LOGIN_URL}/services/oauth2/token`,
+      `${getLoginUrl()}/services/oauth2/token`,
       params.toString(),
       {
         headers: {
@@ -165,7 +191,7 @@ NOTE: Make sure the callback URL matches exactly (including http://, localhost, 
       console.error('💡 Solution: Configure the Connected App in App Manager and authorize it.\n');
       
       // Use the out-of-band redirect URI for manual authorization
-      const authUrl = `${SF_LOGIN_URL}/services/oauth2/authorize?response_type=code&client_id=${CLIENT_ID}&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=api%20refresh_token%20offline_access`;
+      const authUrl = `${getLoginUrl()}/services/oauth2/authorize?response_type=code&client_id=${getClientId()}&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=api%20refresh_token%20offline_access`;
       
       errorMessage = `JWT Authorization Required: The Connected App needs to be authorized first.
 
@@ -188,7 +214,7 @@ ALTERNATIVE - Via Salesforce Setup:
                errorMessage.includes("user hasn't approved this consumer") || 
                errorMessage.includes("authentication failure") ||
                errorMessage.includes("invalid_grant")
-        ? `${SF_LOGIN_URL}/services/oauth2/authorize?response_type=code&client_id=${CLIENT_ID}&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=api%20refresh_token%20offline_access`
+        ? `${getLoginUrl()}/services/oauth2/authorize?response_type=code&client_id=${getClientId()}&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&scope=api%20refresh_token%20offline_access`
         : null
     });
   }
@@ -197,10 +223,22 @@ ALTERNATIVE - Via Salesforce Setup:
 // Config Endpoint - Provides public configuration to frontend
 app.get('/api/config', (req, res) => {
   res.json({
-    clientId: CLIENT_ID,
+    clientId: getClientId(),
     redirectUri: REDIRECT_URI,
-    loginUrl: SF_LOGIN_URL
+    loginUrl: getLoginUrl()
   });
+});
+
+// Config Update Endpoint - Accepts configuration from UI
+app.post('/api/config', (req, res) => {
+  const { clientId, clientSecret, loginUrl, username } = req.body;
+  
+  if (clientId) serverConfig.clientId = clientId;
+  if (clientSecret) serverConfig.clientSecret = clientSecret;
+  if (loginUrl) serverConfig.loginUrl = loginUrl;
+  if (username) serverConfig.username = username;
+  
+  res.json({ success: true, message: 'Configuration updated' });
 });
 
 // OAuth Callback Endpoint - Exchanges authorization code for tokens
@@ -255,13 +293,13 @@ app.get('/api/salesforce/callback', async (req, res) => {
       // Exchange authorization code for access token
       const tokenParams = new URLSearchParams();
       tokenParams.append('grant_type', 'authorization_code');
-      tokenParams.append('client_id', CLIENT_ID);
-      tokenParams.append('client_secret', CLIENT_SECRET);
+      tokenParams.append('client_id', getClientId());
+      tokenParams.append('client_secret', getClientSecret());
       tokenParams.append('redirect_uri', REDIRECT_URI);
       tokenParams.append('code', code);
 
       const tokenResponse = await axios.post(
-        `${SF_LOGIN_URL}/services/oauth2/token`,
+        `${getLoginUrl()}/services/oauth2/token`,
         tokenParams.toString(),
         {
           headers: {
@@ -434,12 +472,12 @@ app.post('/api/salesforce/refresh', async (req, res) => {
     // Exchange refresh token for new access token
     const params = new URLSearchParams();
     params.append('grant_type', 'refresh_token');
-    params.append('client_id', CLIENT_ID);
-    params.append('client_secret', CLIENT_SECRET);
+    params.append('client_id', getClientId());
+    params.append('client_secret', getClientSecret());
     params.append('refresh_token', refreshToken);
 
     const tokenResponse = await axios.post(
-      `${SF_LOGIN_URL}/services/oauth2/token`,
+      `${getLoginUrl()}/services/oauth2/token`,
       params.toString(),
       {
         headers: {
@@ -569,6 +607,726 @@ app.post('/api/salesforce/query', async (req, res) => {
     });
   }
 });
+
+// Setup Audit Trail Job - Schedule daily execution
+// Initialize scheduler asynchronously (non-blocking)
+(async () => {
+  try {
+    const { scheduleJob } = await import('./jobs/setupAuditTrailJob/index.js');
+    // Schedule daily at 00:00 UTC
+    scheduleJob('0 0 * * *');
+    console.log('📅 Setup Audit Trail job scheduled (daily at 00:00 UTC)');
+  } catch (error) {
+    // Fail silently - job is optional and shouldn't break the app
+    console.warn('⚠️  Could not schedule Setup Audit Trail job:', error.message);
+  }
+})();
+
+/**
+ * Helper function to execute rules after backup completion
+ * Uses the shared utility function from the backup job
+ * @param {Object} options - Options for rule execution
+ * @param {number} options.days - Number of days to check (default: 7)
+ * @returns {Promise<{success: boolean, results?: Object, errors?: Array}>}
+ */
+async function executeRulesAfterBackup(options = {}) {
+  const { executeRulesAfterBackup: executeRules } = await import('./jobs/setupAuditTrailJob/rulesExecutor.js');
+  return executeRules(options);
+}
+
+// Rules API - Check Permission Set Assignments from Audit Trail
+app.post('/api/rules/check-permission-sets', async (req, res) => {
+  try {
+    const { accessToken, instanceUrl, days = 7 } = req.body;
+
+    if (!accessToken || !instanceUrl) {
+      return res.status(400).json({
+        success: false,
+        error: 'Access token and instance URL are required'
+      });
+    }
+
+    // Use the shared rule function
+    const { checkPermissionSetAssignments } = await import('./jobs/setupAuditTrailJob/rules/rule1PermissionSets.js');
+    const result = await checkPermissionSetAssignments(accessToken, instanceUrl, days);
+
+    if (result.success) {
+      res.json(result);
+    } else {
+      res.status(500).json(result);
+    }
+  } catch (error) {
+    console.error('Permission set check error:', error.response?.data || error.message);
+    
+    let errorMessage = 'Failed to check permission set assignments';
+    let statusCode = error.response?.status || 500;
+    
+    if (error.response?.data) {
+      if (Array.isArray(error.response.data)) {
+        errorMessage = error.response.data.map(e => e.message || e.errorCode).join(', ');
+      } else if (error.response.data.error_description) {
+        errorMessage = error.response.data.error_description;
+      } else if (error.response.data.message) {
+        errorMessage = error.response.data.message;
+      } else if (error.response.data[0]?.message) {
+        errorMessage = error.response.data[0].message;
+      } else if (error.response.data.error) {
+        errorMessage = error.response.data.error;
+      }
+    }
+
+    // Handle specific authentication errors
+    if (errorMessage.includes('INVALID_JWT_FORMAT') || 
+        errorMessage.includes('INVALID_SESSION_ID') ||
+        errorMessage.includes('Session expired') ||
+        statusCode === 401) {
+      errorMessage = 'Authentication failed. Please reconnect to Salesforce in the Configuration tab.';
+    }
+
+    res.status(statusCode).json({
+      success: false,
+      error: errorMessage
+    });
+  }
+});
+
+// Rules API - Check User Profile Changes from Audit Trail
+app.post('/api/rules/check-profile-changes', async (req, res) => {
+  try {
+    const { accessToken, instanceUrl, days = 7 } = req.body;
+
+    if (!accessToken || !instanceUrl) {
+      return res.status(400).json({
+        success: false,
+        error: 'Access token and instance URL are required'
+      });
+    }
+
+    // Query SetupAuditTrail for user profile change events
+    // Note: Display field cannot be filtered in WHERE clause, so we filter in memory
+    const query = `SELECT Id, Action, Section, Display, CreatedDate, CreatedById, CreatedBy.Name, DelegateUser
+                   FROM SetupAuditTrail 
+                   WHERE CreatedDate = LAST_N_DAYS:${days}
+                   ORDER BY CreatedDate DESC
+                   LIMIT 500`;
+
+    const encodedQuery = encodeURIComponent(query);
+    const queryResponse = await axios.get(
+      `${instanceUrl}/services/data/v58.0/query/?q=${encodedQuery}`,
+      {
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+          'Content-Type': 'application/json'
+        }
+      }
+    );
+
+    let allRecords = queryResponse.data.records || [];
+    
+    // Handle pagination
+    let nextRecordsUrl = queryResponse.data.nextRecordsUrl;
+    while (nextRecordsUrl && allRecords.length < 500) {
+      const nextResponse = await axios.get(
+        `${instanceUrl}${nextRecordsUrl}`,
+        {
+          headers: {
+            'Authorization': `Bearer ${accessToken}`,
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+      allRecords = allRecords.concat(nextResponse.data.records || []);
+      nextRecordsUrl = nextResponse.data.nextRecordsUrl;
+    }
+
+    // Debug: Log total records retrieved
+    console.log(`[Rule 2] Retrieved ${allRecords.length} records from SetupAuditTrail`);
+
+    // Filter for user profile change related actions
+    // Look for profile changes in Display, Action, or Section fields
+    const profileChangeEvents = allRecords.filter(record => {
+      const display = (record.Display || '').toLowerCase();
+      const action = (record.Action || '').toLowerCase();
+      const section = (record.Section || '').toLowerCase();
+      
+      // Check if this is profile related
+      const hasProfile = 
+        display.includes('profile') ||
+        action.includes('profile') ||
+        section.includes('profile') ||
+        section === 'users'; // Profile changes are often in Users section
+      
+      // Check if this is a change/update action
+      const isChange = 
+        display.includes('change') ||
+        display.includes('changed') ||
+        display.includes('update') ||
+        display.includes('updated') ||
+        display.includes('modify') ||
+        display.includes('modified') ||
+        action.includes('change') ||
+        action.includes('update') ||
+        action.includes('modify') ||
+        action === 'changed' ||
+        action === 'updated' ||
+        action === 'modified';
+      
+      // Check for common profile change patterns in Display field
+      // Examples: "Profile changed from X to Y" or "User profile updated"
+      const hasChangePattern = 
+        /profile.*change/i.test(display) ||
+        /change.*profile/i.test(display) ||
+        /profile.*update/i.test(display) ||
+        /update.*profile/i.test(display) ||
+        /profile.*from.*to/i.test(display);
+      
+      // Return true if it's profile related AND (is change OR has change pattern)
+      const isMatch = hasProfile && (isChange || hasChangePattern);
+      
+      // Debug: Log records that match profile but might not match change
+      if (hasProfile && !isMatch) {
+        console.log(`[Rule 2 Debug] Profile record not matched:`, {
+          action: record.Action,
+          section: record.Section,
+          display: record.Display?.substring(0, 100)
+        });
+      }
+      
+      return isMatch;
+    });
+
+    // Debug: Log filtered results
+    console.log(`[Rule 2] Filtered to ${profileChangeEvents.length} profile change events`);
+
+    // Parse Display field to extract user and profile info
+    // Handle various Display field formats:
+    // - "Profile changed from 'X' to 'Y' for User: Z"
+    // - "User Z profile updated from X to Y"
+    // - "Profile 'X' changed to 'Y' for User Z"
+    const changes = profileChangeEvents.map(event => {
+      const display = event.Display || '';
+      
+      // Try multiple patterns to extract user name
+      let userMatch = display.match(/User[:\s]+([^,\.\n]+)/i) ||
+                     display.match(/for\s+User[:\s]+([^,\.\n]+)/i) ||
+                     display.match(/User\s+([^,\.\n]+)\s+(?:profile|was)/i);
+      
+      // Try multiple patterns to extract old and new profile
+      let oldProfileMatch = display.match(/from\s+['"]?([^'",\.\n]+)['"]?\s+to/i) ||
+                           display.match(/Profile\s+['"]?([^'",\.\n]+)['"]?\s+changed/i) ||
+                           display.match(/Profile\s+['"]?([^'",\.\n]+)['"]?\s+to/i);
+      
+      let newProfileMatch = display.match(/to\s+['"]?([^'",\.\n]+)['"]?(?:\s+for|\s+User|$)/i) ||
+                           display.match(/changed\s+to\s+['"]?([^'",\.\n]+)['"]?/i) ||
+                           display.match(/updated\s+to\s+['"]?([^'",\.\n]+)['"]?/i);
+      
+      // Extract user name, fallback to DelegateUser if available
+      let userName = 'Unknown';
+      if (userMatch && userMatch[1]) {
+        userName = userMatch[1].trim();
+      } else if (event.DelegateUser) {
+        userName = event.DelegateUser;
+      }
+      
+      // Extract old and new profile names
+      let oldProfile = null;
+      let newProfile = null;
+      if (oldProfileMatch && oldProfileMatch[1]) {
+        oldProfile = oldProfileMatch[1].trim();
+      }
+      if (newProfileMatch && newProfileMatch[1]) {
+        newProfile = newProfileMatch[1].trim();
+      }
+      
+      // Debug: Log parsing issues
+      if (userName === 'Unknown' || (!oldProfile && !newProfile)) {
+        console.log(`[Rule 2 Debug] Parsing issue for record:`, {
+          display: display.substring(0, 150),
+          extractedUser: userName,
+          extractedOldProfile: oldProfile,
+          extractedNewProfile: newProfile
+        });
+      }
+      
+      return {
+        id: event.Id,
+        action: event.Action,
+        section: event.Section,
+        display: display,
+        createdDate: event.CreatedDate,
+        createdBy: event.CreatedBy?.Name || 'Unknown',
+        createdById: event.CreatedById,
+        userName: userName,
+        oldProfile: oldProfile,
+        newProfile: newProfile
+      };
+    });
+
+    // Group by user
+    const changesByUser = {};
+    changes.forEach(change => {
+      const userName = change.userName;
+      if (!changesByUser[userName]) {
+        changesByUser[userName] = {
+          user: {
+            Name: userName,
+            Username: userName
+          },
+          changes: []
+        };
+      }
+      changesByUser[userName].changes.push({
+        oldProfile: change.oldProfile,
+        newProfile: change.newProfile,
+        display: change.display,
+        createdDate: change.createdDate,
+        createdBy: change.createdBy,
+        action: change.action,
+        section: change.section
+      });
+    });
+
+    // Calculate statistics for debugging
+    const totalRecordsRetrieved = allRecords.length;
+    const profileRelatedRecords = allRecords.filter(record => {
+      const display = (record.Display || '').toLowerCase();
+      const action = (record.Action || '').toLowerCase();
+      const section = (record.Section || '').toLowerCase();
+      return display.includes('profile') ||
+             action.includes('profile') ||
+             section.includes('profile') ||
+             section === 'users';
+    }).length;
+
+    res.json({
+      success: true,
+      totalChanges: changes.length,
+      uniqueUsers: Object.keys(changesByUser).length,
+      daysChecked: days,
+      changes: changes,
+      changesByUser: Object.values(changesByUser),
+      debug: {
+        totalRecordsRetrieved: totalRecordsRetrieved,
+        profileRelatedRecords: profileRelatedRecords,
+        filteredChanges: profileChangeEvents.length
+      }
+    });
+  } catch (error) {
+    console.error('Profile change check error:', error.response?.data || error.message);
+    
+    let errorMessage = 'Failed to check profile changes';
+    let statusCode = error.response?.status || 500;
+    
+    if (error.response?.data) {
+      if (Array.isArray(error.response.data)) {
+        errorMessage = error.response.data.map(e => e.message || e.errorCode).join(', ');
+      } else if (error.response.data.error_description) {
+        errorMessage = error.response.data.error_description;
+      } else if (error.response.data.message) {
+        errorMessage = error.response.data.message;
+      } else if (error.response.data[0]?.message) {
+        errorMessage = error.response.data[0].message;
+      } else if (error.response.data.error) {
+        errorMessage = error.response.data.error;
+      }
+    }
+
+    // Handle specific authentication errors
+    if (errorMessage.includes('INVALID_JWT_FORMAT') || 
+        errorMessage.includes('INVALID_SESSION_ID') ||
+        errorMessage.includes('Session expired') ||
+        statusCode === 401) {
+      errorMessage = 'Authentication failed. Please reconnect to Salesforce in the Configuration tab.';
+    }
+
+    res.status(statusCode).json({
+      success: false,
+      error: errorMessage
+    });
+  }
+});
+
+// Setup Audit Trail API Endpoint - Read-only access to stored audit trail data
+app.get('/api/setup-audit', async (req, res) => {
+  try {
+    const { queryRecords } = await import('./jobs/setupAuditTrailJob/repository.js');
+    
+    // Extract query parameters
+    const filters = {
+      dateFrom: req.query.dateFrom || null,
+      dateTo: req.query.dateTo || null,
+      action: req.query.action || null,
+      section: req.query.section || null,
+      createdBy: req.query.createdBy || null,
+      keyword: req.query.keyword || null
+    };
+
+    // Remove null/undefined filters
+    Object.keys(filters).forEach(key => {
+      if (filters[key] === null || filters[key] === undefined || filters[key] === '') {
+        delete filters[key];
+      }
+    });
+
+    // Query records from database
+    const records = await queryRecords(filters);
+
+    // Return JSON response (no tokens/secrets)
+    res.json({
+      success: true,
+      count: records.length,
+      records: records
+    });
+  } catch (error) {
+    console.error('Setup Audit Trail API error:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message || 'Failed to query setup audit trail'
+    });
+  }
+});
+
+// Trigger manual backup
+app.post('/api/backups/trigger', async (req, res) => {
+  try {
+    const { date } = req.body; // Optional date in YYYY-MM-DD format
+    
+    // Validate date format if provided
+    if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid date format. Use YYYY-MM-DD'
+      });
+    }
+    
+    const dateLabel = date || 'last 1 day';
+    console.log(`[Manual Backup] Manual backup triggered via API for ${dateLabel}`);
+    const { runJob } = await import('./jobs/setupAuditTrailJob/index.js');
+    
+    // Run the job (not a dry run) with optional date
+    // Note: Rules are automatically executed by runJob after successful backup
+    const result = await runJob(false, date);
+    
+    if (result.success) {
+      console.log('[Manual Backup] Backup completed, returning response with rules data:', {
+        rulesExecuted: result.rulesExecuted,
+        hasRulesResults: !!result.rulesResults,
+        hasRulesErrors: !!result.rulesErrors,
+        rule1Result: result.rulesResults?.rule1
+      });
+      
+      res.json({
+        success: true,
+        message: `Backup completed successfully for ${dateLabel}`,
+        recordCount: result.recordCount,
+        insertedCount: result.insertedCount,
+        csvPath: result.csvPath,
+        date: date || new Date().toISOString().split('T')[0],
+        rulesExecuted: result.rulesExecuted || false,
+        rulesResults: result.rulesResults,
+        rulesErrors: result.rulesErrors
+      });
+    } else {
+      res.status(500).json({
+        success: false,
+        error: result.error || 'Backup failed'
+      });
+    }
+  } catch (error) {
+    console.error('Manual backup error:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message || 'Failed to trigger backup'
+    });
+  }
+});
+
+// Get backup job status
+app.get('/api/backups/status', async (req, res) => {
+  try {
+    const exportsDir = path.join(__dirname, 'exports/setup-audit');
+    
+    // Check if directory exists and get most recent backup
+    let lastBackupDate = null;
+    let lastBackupTime = null;
+    
+    if (fs.existsSync(exportsDir)) {
+      const files = fs.readdirSync(exportsDir);
+      const backups = files
+        .filter(file => file.startsWith('setup_audit_trail_') && file.endsWith('.csv'))
+        .map(file => {
+          const dateMatch = file.match(/setup_audit_trail_(\d{4}-\d{2}-\d{2})\.csv/);
+          if (dateMatch) {
+            return dateMatch[1];
+          }
+          return null;
+        })
+        .filter(date => date !== null)
+        .sort((a, b) => new Date(b) - new Date(a)); // Sort by date, newest first
+      
+      if (backups.length > 0) {
+        lastBackupDate = backups[0];
+        const filePath = path.join(exportsDir, `setup_audit_trail_${lastBackupDate}.csv`);
+        if (fs.existsSync(filePath)) {
+          const stats = fs.statSync(filePath);
+          lastBackupTime = stats.mtime;
+        }
+      }
+    }
+
+    // Calculate next scheduled backup time (daily at 00:00 UTC)
+    const now = new Date();
+    const nowUTC = new Date(now.toISOString());
+    const nextBackup = new Date(nowUTC);
+    nextBackup.setUTCHours(0, 0, 0, 0);
+    
+    // If today's backup time has passed, schedule for tomorrow
+    if (nextBackup <= nowUTC) {
+      nextBackup.setUTCDate(nextBackup.getUTCDate() + 1);
+    }
+
+    // Check if job is scheduled (assume it is if server is running and job module exists)
+    let isScheduled = false;
+    try {
+      // Try to import the job module to verify it exists
+      await import('./jobs/setupAuditTrailJob/index.js');
+      isScheduled = true; // If we can import it, assume it's scheduled (set at server startup)
+    } catch (error) {
+      isScheduled = false;
+    }
+
+    res.json({
+      success: true,
+      status: {
+        isScheduled: isScheduled,
+        schedule: 'Daily at 00:00 UTC',
+        cronExpression: '0 0 * * *',
+        lastBackupDate: lastBackupDate,
+        lastBackupTime: lastBackupTime ? lastBackupTime.toISOString() : null,
+        nextBackupTime: nextBackup.toISOString(),
+        nextBackupDate: nextBackup.toISOString().split('T')[0]
+      }
+    });
+  } catch (error) {
+    console.error('Backup status error:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message || 'Failed to get backup status'
+    });
+  }
+});
+
+// List available backup files organized by day
+app.get('/api/backups/list', async (req, res) => {
+  try {
+    const exportsDir = path.join(__dirname, 'exports/setup-audit');
+    
+    // Check if directory exists
+    if (!fs.existsSync(exportsDir)) {
+      return res.json({
+        success: true,
+        backups: []
+      });
+    }
+
+    // Read all files in the directory
+    const files = fs.readdirSync(exportsDir);
+    
+    // Filter CSV files and extract dates
+    const backups = files
+      .filter(file => file.startsWith('setup_audit_trail_') && file.endsWith('.csv'))
+      .map(file => {
+        // Extract date from filename: setup_audit_trail_YYYY-MM-DD.csv
+        const dateMatch = file.match(/setup_audit_trail_(\d{4}-\d{2}-\d{2})\.csv/);
+        if (dateMatch) {
+          const dateStr = dateMatch[1];
+          const filePath = path.join(exportsDir, file);
+          const stats = fs.statSync(filePath);
+          
+          return {
+            date: dateStr,
+            filename: file,
+            size: stats.size,
+            sizeFormatted: formatFileSize(stats.size),
+            created: stats.birthtime,
+            modified: stats.mtime
+          };
+        }
+        return null;
+      })
+      .filter(backup => backup !== null)
+      .sort((a, b) => new Date(b.date) - new Date(a.date)); // Sort by date, newest first
+
+    res.json({
+      success: true,
+      backups: backups
+    });
+  } catch (error) {
+    console.error('List backups error:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message || 'Failed to list backups'
+    });
+  }
+});
+
+// View backup data (read CSV and return as JSON)
+app.get('/api/backups/view/:date', async (req, res) => {
+  try {
+    const date = req.params.date;
+    const limit = parseInt(req.query.limit) || 1000; // Default limit
+    const offset = parseInt(req.query.offset) || 0;
+    
+    // Validate date format (YYYY-MM-DD)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid date format. Use YYYY-MM-DD'
+      });
+    }
+
+    const filename = `setup_audit_trail_${date}.csv`;
+    const filePath = path.join(__dirname, 'exports/setup-audit', filename);
+
+    // Check if file exists
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({
+        success: false,
+        error: `Backup file for ${date} not found`
+      });
+    }
+
+    // Read and parse CSV file
+    const csvContent = fs.readFileSync(filePath, 'utf8');
+    const lines = csvContent.split('\n').filter(line => line.trim());
+    
+    if (lines.length === 0) {
+      return res.json({
+        success: true,
+        date: date,
+        totalRecords: 0,
+        records: [],
+        limit: limit,
+        offset: offset
+      });
+    }
+
+    // Parse headers
+    const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
+    
+    // Parse data rows
+    const allRecords = [];
+    for (let i = 1; i < lines.length; i++) {
+      const line = lines[i];
+      if (!line.trim()) continue;
+      
+      // Simple CSV parsing (handles quoted values)
+      const values = [];
+      let currentValue = '';
+      let inQuotes = false;
+      
+      for (let j = 0; j < line.length; j++) {
+        const char = line[j];
+        if (char === '"') {
+          if (inQuotes && line[j + 1] === '"') {
+            // Escaped quote
+            currentValue += '"';
+            j++;
+          } else {
+            // Toggle quote state
+            inQuotes = !inQuotes;
+          }
+        } else if (char === ',' && !inQuotes) {
+          values.push(currentValue.trim());
+          currentValue = '';
+        } else {
+          currentValue += char;
+        }
+      }
+      values.push(currentValue.trim()); // Add last value
+      
+      // Create record object
+      const record = {};
+      headers.forEach((header, index) => {
+        record[header] = values[index] || '';
+      });
+      allRecords.push(record);
+    }
+
+    // Apply pagination
+    const paginatedRecords = allRecords.slice(offset, offset + limit);
+
+    res.json({
+      success: true,
+      date: date,
+      totalRecords: allRecords.length,
+      records: paginatedRecords,
+      limit: limit,
+      offset: offset,
+      hasMore: offset + limit < allRecords.length
+    });
+  } catch (error) {
+    console.error('View backup error:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message || 'Failed to read backup file'
+    });
+  }
+});
+
+// Download a specific backup file
+app.get('/api/backups/download/:date', (req, res) => {
+  try {
+    const date = req.params.date;
+    
+    // Validate date format (YYYY-MM-DD)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid date format. Use YYYY-MM-DD'
+      });
+    }
+
+    const filename = `setup_audit_trail_${date}.csv`;
+    const filePath = path.join(__dirname, 'exports/setup-audit', filename);
+
+    // Check if file exists
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({
+        success: false,
+        error: `Backup file for ${date} not found`
+      });
+    }
+
+    // Send file
+    res.download(filePath, filename, (err) => {
+      if (err) {
+        console.error('Download error:', err);
+        if (!res.headersSent) {
+          res.status(500).json({
+            success: false,
+            error: 'Failed to download file'
+          });
+        }
+      }
+    });
+  } catch (error) {
+    console.error('Download backup error:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message || 'Failed to download backup'
+    });
+  }
+});
+
+// Helper function to format file size
+function formatFileSize(bytes) {
+  if (bytes === 0) return '0 Bytes';
+  const k = 1024;
+  const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+}
 
 // Static file serving and root route - Must be AFTER all API routes
 app.use(express.static(__dirname));
